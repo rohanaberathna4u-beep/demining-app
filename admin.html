@@ -49,6 +49,45 @@
     .kpi.uxo { border-color: #dc2626; }
     .kpi.haz { border-color: #b91c1c; }
     .kpi.clr { border-color: #16a34a; }
+
+    /* Area Clearance Breakdown Card Styles */
+    .breakdown-card {
+      background: #fff; border-radius: 8px; padding: 14px; margin-bottom: 12px;
+      border: 1px solid #cbd5d1; border-left: 5px solid #16a34a;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+    .breakdown-card h3 {
+      margin: 0 0 10px 0; font-size: 14px; color: #1b2621;
+      border-bottom: 1px solid #e5e7eb; padding-bottom: 5px;
+    }
+    .summary-row {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      margin-bottom: 10px; text-align: center;
+    }
+    .sum-box { padding: 10px 6px; border-radius: 6px; }
+    .sum-box .s-label { font-size: 11px; font-weight: bold; }
+    .sum-box .s-val { font-size: 17px; font-weight: bold; margin-top: 3px; }
+    .sum-total { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+    .sum-cleared { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
+    .sum-rem { background: #fefce8; border: 1px solid #fef08a; color: #854d0e; }
+    .methods-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px;
+    }
+    .method-item {
+      background: #f8fafc; padding: 8px 10px; border-radius: 6px;
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px; border: 1px solid #e2e8f0;
+    }
+    .m-manual { border-left: 4px solid #16a34a; }
+    .m-bac { border-left: 4px solid #0891b2; }
+    .m-mech { border-left: 4px solid #f97316; }
+    .m-mdd { border-left: 4px solid #9333ea; }
+    .status-msg {
+      margin-top: 10px; font-size: 12px; text-align: center;
+      font-weight: bold; color: #64748b; padding: 6px;
+      background: #f8fafc; border-radius: 4px;
+    }
+
     .main-grid {
       display: grid; grid-template-columns: 1.3fr 1fr; gap: 12px; margin-bottom: 12px;
     }
@@ -118,6 +157,44 @@
       <div class="kpi haz"><div class="label">HAZARD AREA (අනතුරුදායක)</div><div class="val" id="kpiHaz">0 m²</div></div>
       <div class="kpi clr"><div class="label">TOTAL CLEARED (නිෂ්කාශිත)</div><div class="val" id="kpiClr">0 m²</div></div>
       <div class="kpi"><div class="label">ACTIVE TEAMS / SITES</div><div class="val" id="kpiTeams">0</div></div>
+    </div>
+
+    <!-- Area Clearance Breakdown Card -->
+    <div class="breakdown-card">
+      <h3>Area Clearance Breakdown (නිෂ්කාශන ප්‍රගතිය — m²)</h3>
+      <div class="summary-row">
+        <div class="sum-box sum-total">
+          <div class="s-label">TOTAL AREA<br>(මුළු ප්‍රමාණය)</div>
+          <div class="s-val" id="kpi-total-area">0 m²</div>
+        </div>
+        <div class="sum-box sum-cleared">
+          <div class="s-label">CLEARED AREA<br>(නිෂ්කාශිත)</div>
+          <div class="s-val" id="kpi-cleared-sum">0 m²</div>
+        </div>
+        <div class="sum-box sum-rem">
+          <div class="s-label">REMAINING<br>(ඉතිරි ප්‍රමාණය)</div>
+          <div class="s-val" id="kpi-remaining-area">0 m²</div>
+        </div>
+      </div>
+      <div class="methods-grid">
+        <div class="method-item m-manual">
+          <span>Manual (Cleared Area):</span>
+          <strong id="val-manual" style="color:#15803d;">0 m²</strong>
+        </div>
+        <div class="method-item m-bac">
+          <span>BAC:</span>
+          <strong id="val-bac" style="color:#0e7490;">0 m²</strong>
+        </div>
+        <div class="method-item m-mech">
+          <span>Mechanical:</span>
+          <strong id="val-mech" style="color:#c2410c;">0 m²</strong>
+        </div>
+        <div class="method-item m-mdd">
+          <span>MDD (Dog):</span>
+          <strong id="val-mdd" style="color:#6b21a8;">0 m²</strong>
+        </div>
+      </div>
+      <div id="area-status-msg" class="status-msg">⏳ තත්ත්වය: දත්ත පූරණය වෙමින් පවතී...</div>
     </div>
 
     <!-- Map + Chart -->
@@ -257,6 +334,47 @@
       return mapColors[type] || '#334155';
     }
 
+    function updateAreaBreakdown(totalHazardArea, manual, bac, mechanical, mdd) {
+      const total = Math.round(Number(totalHazardArea) || 0);
+      const mVal = Math.round(Number(manual) || 0);
+      const bVal = Math.round(Number(bac) || 0);
+      const mechVal = Math.round(Number(mechanical) || 0);
+      const mddVal = Math.round(Number(mdd) || 0);
+
+      // ක්‍රම 4 හි එකතුව
+      const totalCleared4 = mVal + bVal + mechVal + mddVal;
+      // ඉතිරි ප්‍රමාණය
+      const remaining = Math.max(0, total - totalCleared4);
+
+      document.getElementById('kpi-total-area').textContent = total.toLocaleString() + ' m²';
+      document.getElementById('kpi-cleared-sum').textContent = totalCleared4.toLocaleString() + ' m²';
+      document.getElementById('kpi-remaining-area').textContent = remaining.toLocaleString() + ' m²';
+
+      document.getElementById('val-manual').textContent = mVal.toLocaleString() + ' m²';
+      document.getElementById('val-bac').textContent = bVal.toLocaleString() + ' m²';
+      document.getElementById('val-mech').textContent = mechVal.toLocaleString() + ' m²';
+      document.getElementById('val-mdd').textContent = mddVal.toLocaleString() + ' m²';
+
+      const statusEl = document.getElementById('area-status-msg');
+      if (total > 0 && totalCleared4 === total) {
+        statusEl.textContent = '✅ සම්පූර්ණයි! ක්‍රම 4 හි එකතුව මුළු ප්‍රමාණයට සමානයි.';
+        statusEl.style.color = '#15803d';
+        statusEl.style.background = '#f0fdf4';
+      } else if (totalCleared4 > total && total > 0) {
+        statusEl.textContent = `⚠️ අවවාදයයි: නිෂ්කාශිත එකතුව මුළු ප්‍රමාණයට වඩා ${(totalCleared4 - total).toLocaleString()} m² වැඩියි!`;
+        statusEl.style.color = '#b91c1c';
+        statusEl.style.background = '#fef2f2';
+      } else if (total === 0) {
+        statusEl.textContent = 'ℹ️ තවමත් Hazard Area දත්ත ඇතුළත් කර නැත.';
+        statusEl.style.color = '#64748b';
+        statusEl.style.background = '#f8fafc';
+      } else {
+        statusEl.textContent = `⏳ තවත් ${remaining.toLocaleString()} m² නිෂ්කාශනය කිරීමට ඉතිරිව ඇත.`;
+        statusEl.style.color = '#854d0e';
+        statusEl.style.background = '#fefce8';
+      }
+    }
+
     function renderDashboard() {
       const list = getFiltered();
       let ap = 0, at = 0, uxo = 0, haz = 0, clrTotal = 0;
@@ -305,6 +423,15 @@
       document.getElementById('kpiHaz').textContent = `${Math.round(haz).toLocaleString()} m²`;
       document.getElementById('kpiClr').textContent = `${Math.round(clrTotal).toLocaleString()} m²`;
       document.getElementById('kpiTeams').textContent = Object.keys(teamStats).length;
+
+      // Call Area Breakdown auto-calculation
+      updateAreaBreakdown(
+        haz,
+        methodTotals['Cleared Area'],
+        methodTotals['BAC'],
+        methodTotals['Mechanical'],
+        methodTotals['MDD / Dog']
+      );
 
       // Render Chart
       const ctx = document.getElementById('methodChart').getContext('2d');
@@ -365,3 +492,4 @@
   </script>
 </body>
 </html>
+
