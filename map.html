@@ -62,7 +62,6 @@
     #draftInfo { color: #8a3c00; display: none; }
     #log { max-height: 175px; overflow-y: auto; font-size: 12px; background: #fff; padding: 6px; border: 1px solid #ccc; line-height: 1.45; }
     .log-item { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid #eee; padding: 5px 0; }
-    .leg-summary { font-size: 11px; color: #1f4e78; margin-top: 2px; }
     .status-tag { display: inline-block; padding: 1px 5px; border-radius: 4px; font-size: 10px; font-weight: bold; color: #fff; margin-left: 4px; }
     .st-pending { background: #dc2626; }
     .st-cleared { background: #16a34a; }
@@ -88,6 +87,12 @@
   </style>
 </head>
 <body>
+  <!-- ===== LIVE EMERGENCY BANNER ===== -->
+  <div id="liveBroadcastBanner" class="no-print" style="display:none; background:#dc2626; color:#fff; padding:8px 12px; font-size:12.5px; font-weight:bold; text-align:center; border-bottom:2px solid #fef08a; position:relative; z-index:9990;">
+    🚨 <span id="liveBroadcastText"></span>
+    <button onclick="document.getElementById('liveBroadcastBanner').style.display='none'" style="background:#7f1d1d; color:#fff; border:none; border-radius:4px; padding:2px 8px; font-size:11px; margin-left:10px; cursor:pointer;">OK / වසන්න</button>
+  </div>
+
   <div id="printHeader">
     <img src="icon.jpg" alt="Logo" style="width:34px; height:34px; border-radius:5px; object-fit:cover;" onerror="this.style.display='none'" />
     <div>
@@ -104,7 +109,6 @@
     </div>
   </div>
 
-  <!-- Daily Summary Counter -->
   <div class="summary-strip" id="summaryStrip">
     <span>AP: <b id="cntAP">0</b></span>
     <span>AT: <b id="cntAT">0</b></span>
@@ -331,6 +335,20 @@
         document.getElementById('syncStatus').textContent = 'Cloud: Firebase Live';
         document.getElementById('syncStatus').className = 'badge badge-on';
       } catch (err) {}
+    }
+
+    // Live Emergency Broadcast Banner
+    if (db) {
+      db.collection('app_settings').doc('broadcast').onSnapshot(doc => {
+        const banner = document.getElementById('liveBroadcastBanner');
+        const textEl = document.getElementById('liveBroadcastText');
+        if (doc.exists && doc.data().active && doc.data().message) {
+          textEl.textContent = doc.data().message;
+          banner.style.display = 'block';
+        } else {
+          banner.style.display = 'none';
+        }
+      });
     }
 
     let offlineGridMode = false;
