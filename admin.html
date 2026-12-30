@@ -30,7 +30,7 @@
       padding: 6px 10px; font-size: 13px; border-radius: 4px; border: 1px solid #99a39e;
     }
     .filter-bar button { border: none; color: #fff; font-weight: bold; cursor: pointer; }
-    .btn-green { background: #16a34a; }
+    .btn-green { background: #16a34a; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
     .btn-blue { background: #1f4e78; }
     .btn-dark { background: #111827; }
     .btn-red { background: #dc2626; padding: 4px 8px; font-size: 11px; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
@@ -128,6 +128,17 @@
   </div>
 
   <div class="container">
+    <!-- ===== EMERGENCY BROADCAST PANEL ===== -->
+    <div class="card no-print" style="margin-bottom:12px; border-left:5px solid #dc2626; background:#fef2f2;">
+      <h3 style="color:#991b1b; border-bottom-color:#fecaca;">🚨 හදිසි නිවේදන නිකුත් කිරීම (Broadcast Alert to All Users)</h3>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <input id="broadcastInput" type="text" placeholder="පණිවිඩය මෙහි ලියන්න (උදා: අද සිට Site-2 වෙත මාරු වන්න)..." style="flex:1; min-width:220px; padding:8px; border:1px solid #f87171; border-radius:4px; font-size:13px;" />
+        <button onclick="sendBroadcast()" style="background:#dc2626; color:#fff; border:none; padding:8px 14px; border-radius:4px; font-weight:bold; cursor:pointer;">📢 Send Alert</button>
+        <button onclick="clearBroadcast()" style="background:#4b5563; color:#fff; border:none; padding:8px 12px; border-radius:4px; font-weight:bold; cursor:pointer;">Clear (ඉවත් කරන්න)</button>
+      </div>
+      <div id="broadcastStatus" style="font-size:11px; color:#7f1d1d; margin-top:6px; font-weight:bold;">Loading...</div>
+    </div>
+
     <!-- Filter Bar -->
     <div class="filter-bar no-print">
       <label><b>Team / Site:</b>
@@ -271,6 +282,34 @@
     firebase.initializeApp(firebaseConfig);
     const db = firebase.firestore();
 
+    // Broadcast Listeners
+    db.collection('app_settings').doc('broadcast').onSnapshot(doc => {
+      const el = document.getElementById('broadcastStatus');
+      if (doc.exists && doc.data().message && doc.data().active) {
+        el.textContent = 'දැනට සජීවීව පෙන්වන පණිවිඩය: ' + doc.data().message;
+      } else {
+        el.textContent = 'දැනට කිසිදු හදිසි නිවේදනයක් නොමැත.';
+      }
+    });
+
+    function sendBroadcast() {
+      const msg = document.getElementById('broadcastInput').value.trim();
+      if (!msg) return alert('කරුණාකර පණිවිඩයක් ලියන්න.');
+      db.collection('app_settings').doc('broadcast').set({
+        message: msg, active: true, time: new Date().toISOString()
+      }).then(() => {
+        alert('✅ පණිවිඩය සියලුම පරිශීලකයින් වෙත යවන ලදී!');
+        document.getElementById('broadcastInput').value = '';
+      });
+    }
+
+    function clearBroadcast() {
+      db.collection('app_settings').doc('broadcast').set({
+        message: '', active: false, time: new Date().toISOString()
+      }).then(() => alert('පණිවිඩය ඉවත් කරන ලදී.'));
+    }
+
+    // Map Setup
     const map = L.map('adminMap', { center: [9.38, 80.40], zoom: 11 });
     L.tileLayer('https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
       maxZoom: 20, subdomains: ['mt0', 'mt1', 'mt2', 'mt3'], attribution: '&copy; Google Hybrid'
@@ -341,9 +380,7 @@
       const mechVal = Math.round(Number(mechanical) || 0);
       const mddVal = Math.round(Number(mdd) || 0);
 
-      // ක්‍රම 4 හි එකතුව
       const totalCleared4 = mVal + bVal + mechVal + mddVal;
-      // ඉතිරි ප්‍රමාණය
       const remaining = Math.max(0, total - totalCleared4);
 
       document.getElementById('kpi-total-area').textContent = total.toLocaleString() + ' m²';
@@ -402,7 +439,7 @@
           }
           const coords = (r.coords || []).map(c => Array.isArray(c) ? [c[0], c[1]] : [c.lat, c.lon]);
           if (coords.length >= 3) {
-            const poly = L.polygon(coords, {
+            L.polygon(coords, {
               color: getColor(r.type), fillColor: getColor(r.type), fillOpacity: 0.4, weight: 2
             }).bindPopup(`<b>[${teamName}] ${r.type}</b><br>Area: ${Math.round(a)} m²<br>${r.note || ''}`).addTo(mapLayer);
             bounds.push(...coords);
@@ -424,7 +461,6 @@
       document.getElementById('kpiClr').textContent = `${Math.round(clrTotal).toLocaleString()} m²`;
       document.getElementById('kpiTeams').textContent = Object.keys(teamStats).length;
 
-      // Call Area Breakdown auto-calculation
       updateAreaBreakdown(
         haz,
         methodTotals['Cleared Area'],
@@ -433,7 +469,6 @@
         methodTotals['MDD / Dog']
       );
 
-      // Render Chart
       const ctx = document.getElementById('methodChart').getContext('2d');
       if (methodChart) methodChart.destroy();
       methodChart = new Chart(ctx, {
@@ -449,12 +484,10 @@
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
       });
 
-      // Team Summary Table
       document.getElementById('teamTableBody').innerHTML = Object.entries(teamStats).map(([t, s]) =>
         `<tr><td><b>${t}</b></td><td>${s.ap}</td><td>${s.at}</td><td>${s.uxo}</td><td>${Math.round(s.haz).toLocaleString()}</td><td><b>${Math.round(s.clr).toLocaleString()}</b></td></tr>`
       ).join('') || '<tr><td colspan="6">දත්ත නැත</td></tr>';
 
-      // Detailed Table
       document.getElementById('recordsTableBody').innerHTML = list.map(r => {
         const dt = r.time ? new Date(r.time).toLocaleString() : '';
         const st = r.status || 'Pending';
@@ -492,4 +525,3 @@
   </script>
 </body>
 </html>
-
