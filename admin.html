@@ -117,6 +117,18 @@
   </style>
 </head>
 <body>
+
+  <!-- ===== HQ ADMIN LOGIN OVERLAY ===== -->
+  <div id="adminLoginOverlay" class="no-print" style="position:fixed; top:0; left:0; width:100%; height:100%; background:#1b2621; z-index:99999; display:flex; align-items:center; justify-content:center; padding:16px;">
+    <div style="background:#fff; padding:28px 24px; border-radius:10px; max-width:340px; width:100%; text-align:center; box-shadow:0 10px 25px rgba(0,0,0,0.4);">
+      <h2 style="margin:0 0 6px 0; color:#1b2621; font-size:18px;">HQ Admin Login</h2>
+      <p style="margin:0 0 16px 0; font-size:12px; color:#4b5563;">Demining GIS — 10SLE<br/>ඇතුළු වීමට මුරපදය (Password) ඇතුළත් කරන්න.</p>
+      <input id="adminPassInput" type="password" placeholder="Password / PIN" onkeydown="if(event.key==='Enter') checkAdminLogin()" style="width:100%; padding:10px; border:1px solid #99a39e; border-radius:6px; font-size:14px; margin-bottom:10px; text-align:center;" />
+      <button onclick="checkAdminLogin()" style="width:100%; background:#16a34a; color:#fff; border:none; padding:10px; border-radius:6px; font-size:14px; font-weight:bold; cursor:pointer;">Unlock Dashboard</button>
+      <div id="loginErrorMsg" style="color:#dc2626; font-size:12px; margin-top:8px; font-weight:bold; display:none;">වැරදි මුරපදයකි! නැවත උත්සාහ කරන්න.</div>
+    </div>
+  </div>
+
   <div class="topbar">
     <div>
       <h2>HQ ADMIN DASHBOARD — DEMINING FIELD GIS</h2>
@@ -294,6 +306,28 @@
   </div>
 
   <script>
+    // ===== HQ ADMIN PASSWORD CHECK =====
+    const ADMIN_PASSWORD = "247316RDNRA"; // <--- ඔබ කැමති Password එක මෙතැන වෙනස් කරන්න
+
+    function checkAdminLogin() {
+      const input = document.getElementById('adminPassInput').value;
+      const err = document.getElementById('loginErrorMsg');
+      if (input === ADMIN_PASSWORD) {
+        sessionStorage.setItem('hq_admin_unlocked', 'true');
+        document.getElementById('adminLoginOverlay').style.display = 'none';
+        err.style.display = 'none';
+      } else {
+        err.style.display = 'block';
+        document.getElementById('adminPassInput').value = '';
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      if (sessionStorage.getItem('hq_admin_unlocked') === 'true') {
+        document.getElementById('adminLoginOverlay').style.display = 'none';
+      }
+    });
+
     const firebaseConfig = {
       apiKey: "AIzaSyANUV29MFsFISDLed6RplABbTvW1c7e-mQ",
       authDomain: "demining-field-map.firebaseapp.com",
