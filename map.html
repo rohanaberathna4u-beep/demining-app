@@ -68,21 +68,30 @@
     .thumb-img { max-width: 90px; max-height: 65px; border-radius: 4px; border: 1px solid #999; margin-top: 4px; display: block; }
     .popup-img { max-width: 170px; max-height: 125px; border-radius: 4px; margin-top: 5px; display: block; border: 1px solid #888; }
     #printHeader { display: none; }
+    #printTables { display: none; }
+    .report-table { width: 100%; border-collapse: collapse; margin-top: 8px; margin-bottom: 12px; font-size: 10px; }
+    .report-table th { background: #1b2621; color: #fff; padding: 5px 4px; border: 1px solid #1b2621; text-align: center; }
+    .report-table td { padding: 4px 5px; border: 1px solid #999; text-align: center; }
+    .report-table tr:nth-child(even) td { background: #f4f7f5; }
+    .report-section-title { font-size: 11px; font-weight: bold; color: #1b2621; background: #dfe6e2; padding: 4px 8px; border-left: 4px solid #1b2621; margin-top: 10px; margin-bottom: 4px; }
     .app-footer {
       margin-top: 8px; display: flex; align-items: center; gap: 10px;
       background: #1b2621; color: #e5e7eb; padding: 10px 12px; border-radius: 6px; flex-wrap: wrap;
     }
 
     @media print {
-      @page { size: auto; margin: 6mm; }
+      @page { size: A4 portrait; margin: 6mm; }
       body { background: #fff; }
-      .no-print, .btn-del, .leaflet-control-zoom, .leaflet-control-layers { display: none !important; }
+      .no-print, .btn-del, .leaflet-control-zoom, .leaflet-control-layers, #log { display: none !important; }
       #printHeader { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-bottom: 1.5px solid #000; margin-bottom: 5px; }
       #printHeader h3 { font-size: 13px; }
-      #map { height: 74vh !important; min-height: 430px !important; border: 1.5px solid #000; }
-      .legend-bar { padding: 3px 6px; margin-bottom: 5px; font-size: 10px; }
+      #map { height: 55vh !important; min-height: 360px !important; border: 1.5px solid #000; }
+      .legend-bar { padding: 3px 6px; margin-bottom: 5px; font-size: 9.5px; }
       .panel { border: none; background: #fff; padding: 4px 0; }
-      #log { max-height: none; overflow: visible; border: 1px solid #999; font-size: 11px; }
+      #printTables { display: block !important; }
+      .report-section-title { page-break-after: avoid; }
+      .report-table { page-break-inside: auto; }
+      .report-table tr { page-break-inside: avoid; page-break-after: auto; }
     }
   </style>
 </head>
@@ -267,6 +276,7 @@
     </div>
 
     <div id="log">Layers තෝරා AP, AT, UXO, Polygons සහ 2m Cleared Lanes සටහන් කරන්න.</div>
+    <div id="printTables"></div>
 
     <div class="app-footer">
       <div style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 240px;">
@@ -527,6 +537,12 @@
       const eStr = Math.floor(easting).toString().padStart(6, '0'), nStr = Math.floor(northing).toString().padStart(7, '0');
       const e5 = eStr.slice(1, 6), n5 = nStr.slice(2, 7);
       return { utmE: Math.round(easting), utmN: Math.round(northing), grid6: e5.slice(0, 3) + n5.slice(0, 3), grid8: e5.slice(0, 4) + n5.slice(0, 4) };
+    }
+
+    function getKandawalaCoords(lat, lon) {
+      if (typeof proj4 === 'undefined') return { e: 0, n: 0 };
+      const [e, n] = proj4("EPSG:4326", "EPSG:5234", [lon, lat]);
+      return { e: Math.round(e), n: Math.round(n) };
     }
 
     function computeLegBearingAndDistance(p1, p2) {
@@ -856,6 +872,149 @@
       }).join('');
     }
 
+    function buildPrintTablesHTML(list) {
+      const polygons = list.filter(r => r.geomType === 'polygon' && normalizeCoords(r.coords).length >= 3);
+      const hazards = list.filter(r => r.geomType !== 'polygon' && (r.type === 'AP Mine' || r.type === 'AT Mine' || r.type === 'UXO'));
+      const otherPts = list.filter(r => r.geomType !== 'polygon' && r.type !== 'AP Mine' && r.type !== 'AT Mine' && r.type !== 'UXO');
+
+      let html = '';
+
+      // 1. Polygon / Boundary Bearing & Distance Schedules
+      polygons.forEach((poly, pIdx) => {
+        const coords = normalizeCoords(poly.coords);
+        const pts = coords.map((c, idx) => ({ lat: Number(c[0]), lng: Number(c[1]), name: c[2] || `TP${idx + 1}` }));
+        const areaSqm = Math.round(poly.areaSqm || 0);
+        const areaHa = (areaSqm / 10000).toFixed(3);
+        const rows = [];
+        for (let i = 0; i < pts.length; i++) {
+          const p1 = pts[i];
+          const p2 = pts[(i + 1) % pts.length];
+          const kd = getKandawalaCoords(p2.lat, p2.lng);
+          const info = computeLegBearingAndDistance(p1, p2);
+          rows.push(`<tr>
+            <td>${i + 1}</td>
+            <td><b>${p1.name}</b></td>
+            <td><b>${p2.name}</b></td>
+            <td>${kd.e}E, ${kd.n}N</td>
+            <td><b>${info.bearingStr}</b></td>
+            <td><b>${info.distM.toFixed(2)} m</b></td>
+          </tr>`);
+        }
+        html += `<div class="report-section-title">${pIdx + 1}. [${poly.team}] ${poly.type}${poly.isLane ? ' (Lane)' : ''} — Area: ${areaSqm.toLocaleString()} m² (${areaHa} ha) ${poly.note ? '| ' + poly.note : ''}</div>
+          <table class="report-table">
+            <thead>
+              <tr>
+                <th style="width:9%;">අනු.අංකය<br>(No)</th>
+                <th style="width:13%;">සිට<br>(From)</th>
+                <th style="width:13%;">දක්වා<br>(To)</th>
+                <th style="width:31%;">ග්‍රිඩ් අංක (Kandawala E, N)</th>
+                <th style="width:16%;">Bearing (°)</th>
+                <th style="width:18%;">Distance (m)</th>
+              </tr>
+            </thead>
+            <tbody>${rows.join('')}</tbody>
+          </table>`;
+      });
+
+      // 2. If no polygons exist, calculate sequential Bearing & Distance between other saved points (TPs)
+      if (!polygons.length && otherPts.length >= 2) {
+        const rows = [];
+        for (let i = 0; i < otherPts.length; i++) {
+          const r1 = otherPts[i];
+          const r2 = otherPts[(i + 1) % otherPts.length];
+          const p1 = { lat: Number(r1.lat), lng: Number(r1.lon) };
+          const p2 = { lat: Number(r2.lat), lng: Number(r2.lon) };
+          const kdE = Math.round(Number(r2.easting) || getKandawalaCoords(p2.lat, p2.lng).e);
+          const kdN = Math.round(Number(r2.northing) || getKandawalaCoords(p2.lat, p2.lng).n);
+          const info = computeLegBearingAndDistance(p1, p2);
+          rows.push(`<tr>
+            <td>${i + 1}</td>
+            <td><b>${r1.tpName || 'Pt' + (i + 1)}</b></td>
+            <td><b>${r2.tpName || 'Pt' + (((i + 1) % otherPts.length) + 1)}</b></td>
+            <td>${kdE}E, ${kdN}N</td>
+            <td><b>${info.bearingStr}</b></td>
+            <td><b>${info.distM.toFixed(2)} m</b></td>
+          </tr>`);
+        }
+        html += `<div class="report-section-title">Turning Points Bearing &amp; Distance Schedule (සිට - දක්වා වගුව)</div>
+          <table class="report-table">
+            <thead>
+              <tr>
+                <th style="width:9%;">අනු.අංකය<br>(No)</th>
+                <th style="width:13%;">සිට<br>(From)</th>
+                <th style="width:13%;">දක්වා<br>(To)</th>
+                <th style="width:31%;">ග්‍රිඩ් අංක (Kandawala E, N)</th>
+                <th style="width:16%;">Bearing (°)</th>
+                <th style="width:18%;">Distance (m)</th>
+              </tr>
+            </thead>
+            <tbody>${rows.join('')}</tbody>
+          </table>`;
+      }
+
+      // 3. UXO / AP / AT Mines Details Table
+      if (hazards.length) {
+        const hRows = hazards.map((r, i) => `<tr>
+          <td>${i + 1}</td>
+          <td><b>${r.tpName || '-'}</b></td>
+          <td>${r.team}</td>
+          <td><b>${r.type}</b></td>
+          <td>${r.status || 'Pending'}</td>
+          <td>${r.grid8 || '-'}</td>
+          <td>${Math.round(Number(r.easting || 0))}E, ${Math.round(Number(r.northing || 0))}N</td>
+          <td style="text-align:left;">${r.note || '-'}</td>
+        </tr>`).join('');
+        html += `<div class="report-section-title">AP / AT / UXO විස්තර (Mine &amp; UXO Log)</div>
+          <table class="report-table">
+            <thead>
+              <tr>
+                <th>No</th>
+                <th>Point</th>
+                <th>Team/Site</th>
+                <th>Type</th>
+                <th>Status</th>
+                <th>UTM (8-fig)</th>
+                <th>Kandawala (E, N)</th>
+                <th>විස්තරය (Details)</th>
+              </tr>
+            </thead>
+            <tbody>${hRows}</tbody>
+          </table>`;
+      }
+
+      // 4. All Other TP / Point Records Summary
+      if (otherPts.length) {
+        const tRows = otherPts.map((r, i) => `<tr>
+          <td>${i + 1}</td>
+          <td><b>${r.tpName || '-'}</b></td>
+          <td>${r.team}</td>
+          <td>${r.type}</td>
+          <td>${r.status || 'Pending'}</td>
+          <td>${r.grid8 || '-'}</td>
+          <td>${Math.round(Number(r.easting || 0))}E, ${Math.round(Number(r.northing || 0))}N</td>
+          <td style="text-align:left;">${r.note || '-'}</td>
+        </tr>`).join('');
+        html += `<div class="report-section-title">TP / ලක්ෂ්‍ය සාරාංශය (All Turning Points Summary)</div>
+          <table class="report-table">
+            <thead>
+              <tr>
+                <th>No</th>
+                <th>TP Name</th>
+                <th>Team/Site</th>
+                <th>Type</th>
+                <th>Status</th>
+                <th>UTM (8-fig)</th>
+                <th>Kandawala (E, N)</th>
+                <th>විස්තරය (Note)</th>
+              </tr>
+            </thead>
+            <tbody>${tRows}</tbody>
+          </table>`;
+      }
+
+      return html || '<div style="font-size:11px; color:#555; margin-top:8px;">පෙන්වීමට දත්ත නැත.</div>';
+    }
+
     refreshAll();
 
     function jumpToGridOnly() {
@@ -1039,7 +1198,9 @@
 
     function printMapReport() {
       document.getElementById('printMeta').textContent = `Team/Site: ${document.getElementById('filterTeam').value} | Date: ${new Date().toLocaleString()}`;
-      map.invalidateSize(); setTimeout(() => window.print(), 300);
+      document.getElementById('printTables').innerHTML = buildPrintTablesHTML(getFilteredRecords());
+      map.invalidateSize();
+      setTimeout(() => window.print(), 300);
     }
 
     function triggerImport() { document.getElementById('importFileInput').click(); }
