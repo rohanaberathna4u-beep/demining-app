@@ -139,6 +139,31 @@
       <div id="broadcastStatus" style="font-size:11px; color:#7f1d1d; margin-top:6px; font-weight:bold;">Loading...</div>
     </div>
 
+    <!-- ===== REMARKS (SITE CLOSURE / TEMPORARY HOLD) PANEL ===== -->
+    <div class="card no-print" style="margin-bottom:12px; border-left:5px solid #f59e0b; background:#fffbeb;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #fde68a; padding-bottom:5px; margin-bottom:8px;">
+        <h3 style="margin:0; border:none; padding:0; color:#b45309;">📝 Remarks (විශේෂ සටහන් / සයිට් තාවකාලිකව වසා තැබීම්)</h3>
+        <span id="remarkCountBadge" style="background:#d97706; color:#fff; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:bold;">0</span>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
+        <input id="remarkSite" type="text" placeholder="සයිට් / කණ්ඩායම (උදා: Site-1 / 10SLE)" style="flex:1; min-width:140px; padding:7px; border:1px solid #fcd34d; border-radius:4px; font-size:12.5px; font-weight:bold;" />
+        <select id="remarkReason" style="flex:1; min-width:150px; padding:7px; border:1px solid #fcd34d; border-radius:4px; font-size:12.5px; background:#fff;">
+          <option value="වර්ෂාව (Rain)">වර්ෂාව (Rain)</option>
+          <option value="සාමූහික නිවාඩු (Mass Leave)">සාමූහික නිවාඩු (Mass Leave)</option>
+          <option value="වාහන Breakdown">වාහන Breakdown</option>
+          <option value="ආරක්ෂක හේතු (Security)">ආරක්ෂක හේතු (Security)</option>
+          <option value="වෙනත් (Other)">වෙනත් (Other)</option>
+        </select>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+        <input id="remarkDetails" type="text" placeholder="විස්තරය ටයිප් කරන්න (උදා: අද දින ප.ව. 2.00 දක්වා වැඩ නැත)..." style="flex:1; min-width:200px; padding:7px; border:1px solid #fcd34d; border-radius:4px; font-size:12.5px;" />
+        <button onclick="saveRemark()" style="background:#d97706; color:#fff; border:none; border-radius:4px; padding:7px 14px; font-size:12.5px; font-weight:bold; cursor:pointer;">Save Remark</button>
+      </div>
+      <div id="remarkList" style="max-height:180px; overflow-y:auto; font-size:12px; background:#fff; padding:8px; border:1px solid #fde68a; border-radius:4px;">
+        දැනට විශේෂ සටහන් (Remarks) නොමැත.
+      </div>
+    </div>
+
     <!-- Filter Bar -->
     <div class="filter-bar no-print">
       <label><b>Team / Site:</b>
@@ -308,6 +333,83 @@
         message: '', active: false, time: new Date().toISOString()
       }).then(() => alert('පණිවිඩය ඉවත් කරන ලදී.'));
     }
+
+    // ===== REMARKS (SITE CLOSURE / TEMPORARY HOLD) LOGIC =====
+    let siteRemarks = JSON.parse(localStorage.getItem('demining_remarks_v1') || '[]');
+
+    db.collection('site_remarks').orderBy('time', 'desc').onSnapshot(snapshot => {
+      const list = [];
+      snapshot.forEach(doc => list.push(doc.data()));
+      siteRemarks = list;
+      localStorage.setItem('demining_remarks_v1', JSON.stringify(siteRemarks));
+      renderRemarks();
+    });
+
+    function renderRemarks() {
+      const container = document.getElementById('remarkList');
+      const badge = document.getElementById('remarkCountBadge');
+      if (!container) return;
+      if (badge) badge.textContent = siteRemarks.length;
+
+      if (!siteRemarks.length) {
+        container.innerHTML = '<span style="color:#6b7280;">දැනට විශේෂ සටහන් (Remarks) නොමැත.</span>';
+        return;
+      }
+
+      container.innerHTML = siteRemarks.map(r => {
+        const dt = new Date(r.time).toLocaleString();
+        return `<div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:1px solid #fef3c7; padding:6px 4px;">
+          <div>
+            <b style="color:#b45309;">[${r.site}]</b> — <b style="color:#111827;">${r.reason}</b><br/>
+            <span style="color:#374151;">${r.details || ''}</span><br/>
+            <span style="font-size:10px; color:#6b7280;">${dt}</span>
+          </div>
+          <button onclick="deleteRemark('${r.id}')" style="background:#dc2626; color:#fff; border:none; border-radius:4px; padding:4px 10px; font-size:11px; font-weight:bold; cursor:pointer; flex-shrink:0; margin-left:8px;">
+            Delete
+          </button>
+        </div>`;
+      }).join('');
+    }
+
+    function saveRemark() {
+      const siteEl = document.getElementById('remarkSite');
+      const reasonEl = document.getElementById('remarkReason');
+      const detailsEl = document.getElementById('remarkDetails');
+
+      const site = siteEl.value.trim() || 'Site-1';
+      const reason = reasonEl.value;
+      const details = detailsEl.value.trim();
+
+      if (!details) {
+        alert('කරුණාකර විස්තරය (Remark) ටයිප් කරන්න.');
+        return;
+      }
+
+      const remark = {
+        id: 'rmk-' + Date.now(),
+        site,
+        reason,
+        details,
+        time: new Date().toISOString()
+      };
+
+      siteRemarks.unshift(remark);
+      localStorage.setItem('demining_remarks_v1', JSON.stringify(siteRemarks));
+      renderRemarks();
+
+      db.collection('site_remarks').doc(remark.id).set(remark).catch(() => {});
+      detailsEl.value = '';
+    }
+
+    function deleteRemark(id) {
+      if (!confirm('වැඩභූමිය නැවත වැඩ කරන බැවින් මෙම Remark එක ඉවත් කරන්නද?')) return;
+      siteRemarks = siteRemarks.filter(r => r.id !== id);
+      localStorage.setItem('demining_remarks_v1', JSON.stringify(siteRemarks));
+      renderRemarks();
+      db.collection('site_remarks').doc(id).delete().catch(() => {});
+    }
+
+    renderRemarks();
 
     // Map Setup
     const map = L.map('adminMap', { center: [9.38, 80.40], zoom: 11 });
